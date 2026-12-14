@@ -1,0 +1,1 @@
+import{p as e}from"./index-vm7T9CDp.js";import{t}from"./story-page-unoDP_ia.js";var n=e(),r=()=>(0,n.jsx)(t,{story:`gates`});export{r as component};

@@ -1,1 +1,0 @@
-import{p as e}from"./index-CvMRW5Uf.js";import{t}from"./story-page-DYMiCA97.js";var n=e(),r=()=>(0,n.jsx)(t,{story:`balconies`});export{r as component};
