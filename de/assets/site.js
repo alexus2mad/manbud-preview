@@ -5,7 +5,15 @@
 window.dataLayer = window.dataLayer || [];
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const track = (event, p = {}) => dataLayer.push({ event, ...p });
-const root = document.body.dataset.root;
+const root = document.body.dataset.root, base = document.body.dataset.base;
+const UK = document.documentElement.lang === 'uk';
+const T = UK ? {
+  thanks: 'Дякуємо! Ми з вами зв\'яжемося.', draft: 'Макет: поки нічого не надсилає', phone: 'Вкажіть, будь ласка, номер телефону.', pick: 'Оберіть, будь ласка, варіант.',
+  step: n => `Крок ${n} з 6`, send: 'Дізнатися ціну', next: 'Далі', more: n => `Показати ще ${n}`, menu: 'Меню', close: 'Закрити', exit: t => `${t}: порахувати за вашими розмірами?`
+} : {
+  thanks: 'Danke! Wir melden uns bei Ihnen.', draft: 'Entwurf: sendet noch nichts', phone: 'Bitte geben Sie eine Telefonnummer an.', pick: 'Bitte wählen Sie eine Option.',
+  step: n => `Schritt ${n} von 6`, send: 'Preis anfragen', next: 'Weiter', more: n => `${n} weitere zeigen`, menu: 'Menü', close: 'Schließen', exit: t => `${t}: Preis für Ihr Maß?`
+};
 const store = (s, k, v) => { try { if (v === undefined) return s.getItem(k); s.setItem(k, v); } catch { return null; } };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -29,11 +37,11 @@ const before = seen().filter(x => x !== item);
 if (item) { store(localStorage, 'recent', JSON.stringify([item, ...before].slice(0, 9))); track('view_item', { item_id: item }); }
 const box = $('[data-recent]');
 let products = null;
-const loadProducts = () => products ||= fetch(root + 'assets/products.json').then(r => r.json()).catch(() => ({}));
+const loadProducts = () => products ||= fetch(base + 'assets/products.json').then(r => r.json()).then(all => { if (UK) Object.values(all).forEach(p => Object.assign(p, { t: p.tu, n: p.nu, p: p.pu })); return all; }).catch(() => ({}));
 if (box && before.length) loadProducts().then(all => {
   const list = before.filter(x => Object.hasOwn(all, x));
   if (!list.length) return;
-  $('.rail', box).innerHTML = list.map(x => { const p = all[x]; return `<a class="card" href="${root}${p.u}"><span class="sq"><img src="${root}img/k/${p.i}-s.webp" alt="" loading="lazy"></span><span class="body"><b>${esc(p.t)}</b><span>${esc(p.n)}</span><span class="price">${esc(p.p)}</span></span></a>`; }).join('');
+  $('.rail', box).innerHTML = list.map(x => { const p = all[x]; return `<a class="card" href="${root}${p.u}"><span class="sq"><img src="${base}img/k/${p.i}-s.webp" alt="" loading="lazy"></span><span class="body"><b>${esc(p.t)}</b><span>${esc(p.n)}</span><span class="price">${esc(p.p)}</span></span></a>`; }).join('');
   box.hidden = false;
   arrows(box);
 });
@@ -42,16 +50,16 @@ if (box && before.length) loadProducts().then(all => {
 /* TODO (Sasha): send { ...contact, ...full } to the CRM / Google Sheet / Telegram bot here. Nothing leaves the browser yet.
    The phone number must not go to dataLayer. */
 function submitLead(contact, lead) {
-  const full = { ...lead, viewed: seen().join(','), page: location.pathname, ...attribution };
+  const full = { ...lead, site_lang: UK ? 'uk' : 'de', viewed: seen().join(','), page: location.pathname, ...attribution };
   track('generate_lead', full);
   store(sessionStorage, 'lead_sent', '1');
 }
-const THANKS = '<p class="done" role="status">Danke! Wir melden uns bei Ihnen. <span class="ph">Entwurf: sendet noch nichts</span></p>';
+const THANKS = `<p class="done" role="status">${T.thanks} <span class="ph">${T.draft}</span></p>`;
 const phoneOk = v => v.replace(/\D/g, '').length >= 7;
 $$('form.mini').forEach(f => f.addEventListener('submit', e => {
   e.preventDefault();
   const d = new FormData(f), t = d.get('timing');
-  if (!phoneOk(d.get('tel'))) { $('.err', f).textContent = 'Bitte geben Sie eine Telefonnummer an.'; return f.elements.tel.focus(); }
+  if (!phoneOk(d.get('tel'))) { $('.err', f).textContent = T.phone; return f.elements.tel.focus(); }
   submitLead({ tel: d.get('tel') }, { form: f.dataset.form, model_ref: f.dataset.model, request: d.get('text') || '', timing: t || 'not_set', lead_tier: f.dataset.model && (t === 'soon' || t === 'mid') ? 'warm' : 'early' });
   f.innerHTML = THANKS;
 }));
@@ -65,10 +73,10 @@ if (quiz) {
   const val = k => new FormData(quiz).get(k) || '';
   const show = focus => {
     $$('.step', quiz).forEach(s => s.classList.toggle('on', Number(s.dataset.step) === n));
-    $('#qnum').textContent = `Schritt ${n} von 6`;
+    $('#qnum').textContent = T.step(n);
     $('#bar').style.width = `${n / 6 * 100}%`;
     $('#qback').hidden = n === 1;
-    $('#qnext').textContent = n === 6 ? 'Preis anfragen' : 'Weiter';
+    $('#qnext').textContent = n === 6 ? T.send : T.next;
     $('#qm').hidden = !val('model_ref') || n < 3;
     $('#qm b').textContent = val('model_ref');
     $('.err', quiz).textContent = '';
@@ -80,8 +88,8 @@ if (quiz) {
   quiz.addEventListener('submit', e => {
     e.preventDefault();
     const need = { 1: 'product', 2: 'model_type', 5: 'timing' }[n];
-    if (need && !val(need)) return $('.err', quiz).textContent = 'Bitte wählen Sie eine Option.';
-    if (n === 6 && !phoneOk(val('tel'))) return $('.err', quiz).textContent = 'Bitte geben Sie eine Telefonnummer an.';
+    if (need && !val(need)) return $('.err', quiz).textContent = T.pick;
+    if (n === 6 && !phoneOk(val('tel'))) return $('.err', quiz).textContent = T.phone;
     if (!quizStarted) { quizStarted = true; track('quiz_start'); }
     track('quiz_step', { step: n });
     if (n < 6) { n++; return show(true); }
@@ -104,7 +112,7 @@ if (lib) {
     const list = cards.filter(c => hit(c));
     cards.forEach(c => c.hidden = true);
     list.slice(0, all ? Infinity : size).forEach(c => c.hidden = false);
-    if (more) { more.hidden = all || list.length <= size; more.textContent = `${list.length - size} weitere zeigen`; }
+    if (more) { more.hidden = all || list.length <= size; more.textContent = T.more(list.length - size); }
     const empty = $('.empty'); if (empty) empty.hidden = list.length > 0;
     $$('[data-filter]').forEach(g => $$('.chip', g).forEach(b => {
       b.setAttribute('aria-pressed', String((f[g.dataset.filter] || '') === b.dataset.v));
@@ -134,7 +142,7 @@ $$('section:has(> .rail):not([hidden])').forEach(arrows);
 const big = $('#big');
 $$('.thumbs button').forEach(b => b.onclick = () => { big.removeAttribute('srcset'); big.src = b.dataset.full; $$('.thumbs button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); });
 const burger = $('.burger'), mob = $('#mob');
-burger.onclick = () => { mob.hidden = !mob.hidden; burger.setAttribute('aria-expanded', String(!mob.hidden)); burger.textContent = mob.hidden ? 'Menü' : 'Schließen'; };
+burger.onclick = () => { mob.hidden = !mob.hidden; burger.setAttribute('aria-expanded', String(!mob.hidden)); burger.textContent = mob.hidden ? T.menu : T.close; };
 
 /* ---------- exit popup: once per session, after 15 s, never after a lead or while a form is in use ---------- */
 const dlg = $('#exit');
@@ -145,7 +153,7 @@ async function exit(trigger) {
   if (store(sessionStorage, 'exit_shown') || store(sessionStorage, 'lead_sent') || document.activeElement?.matches('input,select,textarea')) return;
   store(sessionStorage, 'exit_shown', '1');
   const last = seen()[0];
-  if (last) { const all = await loadProducts(); if (Object.hasOwn(all, last)) { $('#exit-t').textContent = `${all[last].t}: Preis für Ihr Maß?`; $('form', dlg).dataset.model = all[last].t; } }
+  if (last) { const all = await loadProducts(); if (Object.hasOwn(all, last)) { $('#exit-t').textContent = T.exit(all[last].t); $('form', dlg).dataset.model = all[last].t; } }
   dlg.showModal();
   track('exit_popup_show', { trigger });
 }
